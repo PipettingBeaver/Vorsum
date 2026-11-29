@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-11-29
+<!-- highlight -->
+### Added
+- Two-pane History and Settings views with a searchable list, a detail pane, a category sidebar, and live settings search.
+- Summary formats for Auto, Paragraph, and Bullet points, including ordered lists for ranked or step-by-step content.
+- Summary guidance for title and thumbnail claims and audience or skill fit, plus extra instructions and a sectioned prompt preview.
+- An interface text size control, with the same option on the onboarding theme slide.
+- OpenAI-compatible presets, model discovery after Test, a detected-model dropdown, and a configurable Gemini model.
+- A Download thumbnail action in History that uses the highest available resolution.
+- A minimized update badge for new versions and a storage check-in reminder badge.
+### Changed
+- Reworked the panel into a responsive 960px two-pane layout with theme-aware sliders, rounded category controls, and a pinned settings footer.
+- History detail now shows a banner thumbnail, creator/time/mode metadata, inline actions, and rich summaries with bullets, ordered lists, links, code, bold, and italic.
+- Transcript downloads now share one path across cards, the watch page, and History; unavailable transcripts are remembered and grayed out.
+- Summary titles recover from the player response and oEmbed when the page title is missing, and cached summaries are reused across URL and Caption modes.
+- Cache reminders now run every 2000 summaries or 50 MB, with Export and Ignore actions.
+- API settings now align and validate the provider fields, show an advanced-provider warning, and recommend HTTPS for remote endpoints.
+### Fixed
+- History sidebar scrolling, infinite scroll, and long-title clipping.
+- Duplicate DeArrow and YouTube titles are collapsed to one title.
+- Hung summary requests now time out through a watchdog and release their Web Lock.
+- API keys are no longer written into settings fields or sent in Gemini URLs, exported CSV is formula-safe, and History links use safe URLs and `noopener`.
+
 ## [1.1.7] - 2026-09-22
 ### Changed
 - The changelog now follows the Keep a Changelog format (readable Markdown with dated, grouped sections).
@@ -89,7 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switched @updateURL/@downloadURL (and the README install link) to the GitHub raw URL; the in-panel update banner now opens the raw install URL.
 - Added a release note clarifying that the version lives only in the @version line.
 
-[Unreleased]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.7...HEAD
+[Unreleased]: https://github.com/PipettingBeaver/Vorsum/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.7...v1.2.0
 [1.1.7]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.5...v1.1.6
 [1.1.5]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.4...v1.1.5
