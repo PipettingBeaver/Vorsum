@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - OpenAI-compatible presets, model discovery after Test, a detected-model dropdown, and a configurable Gemini model.
 - A Download thumbnail action in History that uses the highest available resolution.
 - A minimized update badge for new versions and a storage check-in reminder badge.
+- A GPL-3.0-or-later license and a License section in the README.
 ### Changed
 - Reworked the panel into a responsive 960px two-pane layout with theme-aware sliders, rounded category controls, and a pinned settings footer.
 - History detail now shows a banner thumbnail, creator/time/mode metadata, inline actions, and rich summaries with bullets, ordered lists, links, code, bold, and italic.

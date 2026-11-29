@@ -20,3 +20,7 @@ My utility uses free Gemini and YouTube API to make calls for videos for URL-bas
 
 Vorapis UI, mentioned above, is not affiliated with my project, even though I've made my work compatible. You can get it here: [https://vorapis.pages.dev/](https://vorapis.pages.dev/)
 
+
+## License
+
+Vorsum is licensed under the GNU General Public License v3.0 or later. See [LICENSE](LICENSE).
