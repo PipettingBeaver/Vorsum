@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         Vorsum - Youtube Summary Button
+// @name         Vorsum - Inline YouTube Summarizer
 // @namespace    https://github.com/PipettingBeaver/Vorsum
-// @icon         https://s.ytimg.com/yts/img/favicon_32-vflWoMFGx.png
+// @icon         https://raw.githubusercontent.com/PipettingBeaver/Vorsum/main/icon.svg
 // @version      1.2.0
 // @license      GPL-3.0-or-later
-// @description  Adds a click-to-summarize button to YouTube grid cards. Two modes: caption-transcript or direct-URL (Gemini watches the video itself). Beginner friendly and includes a tutorial.
+// @description  Adds an inline Σ button to YouTube videos for URL-mode Gemini summaries or caption-mode summaries through Gemini, Claude, or an OpenAI-compatible endpoint. Includes searchable History and Settings, prompt guidance, transcript and thumbnail downloads, and light/dark themes.
 // @match        https://www.youtube.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
@@ -24,6 +24,12 @@
 // @downloadURL https://github.com/PipettingBeaver/Vorsum/raw/refs/heads/main/Vorsum.user.js
 // @run-at       document-idle
 // ==/UserScript==
+
+// ---- Two listings, one file ----
+// The GitHub copy keeps the GitHub @updateURL/@downloadURL in the metadata
+// block above. For the Greasy Fork listing, replace those two lines with that listing's
+// code.user.js URL. The in-app update and install links read GM_info, so an
+// install points back to the source it came from.
 
 // ---- Why `@connect *` ----
 // The named @connect hosts cover every fixed endpoint this script calls
@@ -519,6 +525,25 @@
   // show source code with no install prompt.
   const REPO_PAGE_URL = 'https://github.com/PipettingBeaver/Vorsum/raw/refs/heads/main/Vorsum.user.js';
   const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // once/day - no need for more than that
+  // Use the update/download URL from the installed copy when the manager
+  // exposes it, so GitHub and Greasy Fork installs each point at their own
+  // source. Fall back to the GitHub repository.
+  function getInstalledUpdateUrl() {
+    try {
+      const script = typeof GM_info !== 'undefined' ? GM_info.script : null;
+      return String(
+        script?.updateURL || script?.downloadURL || script?.updateUrl || script?.downloadUrl || ''
+      ).trim();
+    } catch (e) {
+      return '';
+    }
+  }
+  const INSTALLED_UPDATE_URL = getInstalledUpdateUrl();
+  const UPDATE_CHECK_URL = INSTALLED_UPDATE_URL || REPO_RAW_URL;
+  function getInstallUrl() {
+    return INSTALLED_UPDATE_URL || REPO_PAGE_URL;
+  }
+
   let updateNoticeEl = null;
   let latestKnownVersion = GM_getValue('vorsum_latest_known_version', null) || null;
 
@@ -570,7 +595,7 @@
 
     GM_xmlhttpRequest({
       method: 'GET',
-      url: REPO_RAW_URL,
+      url: UPDATE_CHECK_URL,
       timeout: 15000,
       onload: (res) => {
         if (res.status < 200 || res.status >= 300) {
@@ -586,7 +611,7 @@
         }
         latestKnownVersion = match[1];
         GM_setValue('vorsum_latest_known_version', latestKnownVersion);
-        log(`Update check: latest on GitHub is v${latestKnownVersion}, running v${getVersion()}`);
+        log(`Update check: latest published is v${latestKnownVersion}, running v${getVersion()}`);
         renderUpdateNotice();
       },
       onerror: () => log('Update check: network error', 'warn'),
@@ -3480,6 +3505,11 @@
         body,
         'Nothing runs in the background. A network request only ever happens when you click Summarize, Test, or (once) when checking a cached transcript - every single one is logged in Settings → Troubleshooting, so you can see exactly what was sent and when.'
       );
+      addModalParagraph(
+        body,
+        'Anonymous bug reports are optional. If you use Submit Anonymously in the bug report tool, the report and debug log are sent to the developer through Web3Forms. No name or email is required. Open GitHub Issue is an alternative if you prefer.'
+      );
+
       addModalParagraph(body, 'This script is open-source - read it, change it, or verify any of the above yourself.');
 
       addModalParagraph(
@@ -3774,7 +3804,7 @@
     showSimpleModal('Set up bug report', (body) => {
       addModalParagraph(
         body,
-        'Found a bug? It happens. This page opens a formatted information ticket for the developer to use as reference. Please write a short description of the issue, steps to reproduce (if possible), and click "Submit Anonymously".'
+        'Found a bug? It happens. This page compiles a formatted report. Write a short description and steps to reproduce, then either open a prefilled GitHub issue or submit anonymously. Anonymous reports are sent to the developer through Web3Forms; no name or email is required.'
       );
 
       const fieldEls = {};
@@ -4838,7 +4868,7 @@
     dotNewBadge.addEventListener('mouseleave', () => { dotNewBadge.style.transform = ''; });
     dotNewBadge.addEventListener('click', () => {
       if (latestKnownVersion && isNewerVersion(latestKnownVersion, getVersion())) {
-        window.open(REPO_PAGE_URL, '_blank', 'noopener');
+        window.open(getInstallUrl(), '_blank', 'noopener');
         return;
       }
       const wasSingle = pendingNewHistoryCount === 1;
@@ -5118,7 +5148,7 @@
     updateNotice.style.cssText =
       'display:none;padding:5px 6px;font-size:calc(var(--vorsum-ui-font, 12px) * 0.83) !important;border-width:1px;border-style:solid;border-radius:3px;cursor:pointer;text-align:center';
     updateNotice.title = 'Open the vorsum userscript install URL';
-    updateNotice.addEventListener('click', () => window.open(REPO_PAGE_URL, '_blank', 'noopener'));
+    updateNotice.addEventListener('click', () => window.open(getInstallUrl(), '_blank', 'noopener'));
     updateNoticeEl = updateNotice;
 
     const whatsNewNotice = document.createElement('div');

@@ -1,7 +1,6 @@
-# Vorsum - ∑ YouTube summary userscript
+# Vorsum - Inline YouTube Summarizer
 
-Vorsum is a summarizer for YouTube that I made since I couldn't find any sleek in-line YouTube summarizers that were quite what I wanted.
-My utility uses free Gemini and YouTube API to make calls for videos for URL-based parsing or captions respectively, and has a built-in tutorial for beginners.
+Vorsum adds an inline Σ button to YouTube videos. It can summarize from the video URL with Gemini, or from captions with Gemini, Claude, or an OpenAI-compatible endpoint. It includes a searchable History and Settings panel, prompt guidance, transcript and thumbnail downloads, and light/dark themes.
 
 <table>
   <tr>
@@ -20,6 +19,9 @@ My utility uses free Gemini and YouTube API to make calls for videos for URL-bas
 
 Vorapis UI, mentioned above, is not affiliated with my project, even though I've made my work compatible. You can get it here: [https://vorapis.pages.dev/](https://vorapis.pages.dev/)
 
+## Distribution
+
+The GitHub copy uses the GitHub update and install URLs. For the Greasy Fork listing, set `@updateURL` and `@downloadURL` to that listing's `code.user.js` URL. The in-app update links follow the installed copy's metadata, so each install points back to its own source.
 
 ## License
 

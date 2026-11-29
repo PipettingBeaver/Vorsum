@@ -25,10 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Summary titles recover from the player response and oEmbed when the page title is missing, and cached summaries are reused across URL and Caption modes.
 - Cache reminders now run every 2000 summaries or 50 MB, with Export and Ignore actions.
 - API settings now align and validate the provider fields, show an advanced-provider warning, and recommend HTTPS for remote endpoints.
+- Renamed the script to Vorsum - Inline YouTube Summarizer, added an original Σ icon, and made in-app update and install links follow the installed copy's update/download URLs.
+- The Data & Privacy and bug report screens now explain that anonymous reports are relayed through Web3Forms.
 ### Fixed
 - History sidebar scrolling, infinite scroll, and long-title clipping.
 - Duplicate DeArrow and YouTube titles are collapsed to one title.
 - Hung summary requests now time out through a watchdog and release their Web Lock.
+- Opening a GitHub bug report no longer opens two tabs.
 - API keys are no longer written into settings fields or sent in Gemini URLs, exported CSV is formula-safe, and History links use safe URLs and `noopener`.
 
 ## [1.1.7] - 2026-09-22
