@@ -2,7 +2,7 @@
 // @name         Vorsum - Inline YouTube Summarizer
 // @namespace    https://github.com/PipettingBeaver/Vorsum
 // @icon         https://raw.githubusercontent.com/PipettingBeaver/Vorsum/main/icon.svg
-// @version      1.2.0
+// @version      1.3.0
 // @license      GPL-3.0-or-later
 // @description  Adds an inline Σ button to YouTube videos for URL-mode Gemini summaries or caption-mode summaries through Gemini, Claude, or an OpenAI-compatible endpoint. Includes searchable History and Settings, prompt guidance, transcript and thumbnail downloads, and light/dark themes.
 // @match        https://www.youtube.com/*
@@ -1205,20 +1205,22 @@
 
     if (format === 'bullets') {
       core +=
-        ' Start with a one-sentence takeaway, then give 3-5 points, one per line. Use an ordered list ' +
+        ' Start with a one-sentence takeaway as a plain line with no bullet marker, number, or label; this line is not a list item. ' +
+        'Then give 3-5 list items, one per line. Use an ordered list ' +
         '(1., 2., 3., ...) when the video ranks or sequences items (for example top 10 tips, best tools in order, ' +
         'or steps); otherwise use "- " bullets. Every list item must start with "- " (or "1. ") on its own line, ' +
-        'and no unmarked lines should appear as list items. Do not add a preamble or closing sentence.';
+        'and no item may appear on an unmarked line. Do not add any other preamble or a closing sentence.';
     } else if (format === 'paragraph') {
       core += ' Use 3-4 short sentences, not one dense block. Do not add a preamble or closing sentence.';
     } else {
       core +=
         ' Use 3-4 short sentences for a narrative or analysis video. If the video is a list, tutorial, ' +
-        'workflow, comparison, showcase, feature demo, or step-by-step guide, start with a one-sentence takeaway, then give 3-5 points. ' +
+        'workflow, comparison, showcase, feature demo, or step-by-step guide, start with a one-sentence takeaway ' +
+        'as a plain line with no bullet marker, number, or label (this line is not a list item), then give 3-5 list items. ' +
         'Use an ordered list (1., 2., 3., ...) when the video ranks or sequences items (for example top 10 tips, ' +
         'best tools in order, or steps); otherwise use "- " bullets. Every list item must start with "- " ' +
-        '(or "1. ") on its own line, and no unmarked lines should appear as list items. ' +
-        'Do not add a preamble or closing sentence.';
+        '(or "1. ") on its own line, and no item may appear on an unmarked line. ' +
+        'Do not add any other preamble or a closing sentence.';
     }
 
     sections.push({
@@ -1400,6 +1402,9 @@
       }
       #vorsum-widget .vorsum-view-summary {
         line-height: 1.6; margin: 0 0 16px; max-width: 68ch; white-space: pre-wrap;
+      }
+      #vorsum-widget .vorsum-view-description {
+        line-height: 1.55; margin: 0 0 16px; max-width: 68ch; white-space: pre-wrap; overflow-wrap: anywhere;
       }
       #vorsum-widget .vorsum-seg {
         display: inline-flex; gap: 2px; padding: 2px; border-width: 1px; border-style: solid; border-radius: 8px;
@@ -1673,7 +1678,7 @@
     return CODE_TO_MODE_KEY[code] || code;
   }
 
-  async function historyRecordSummary({ videoId, mode, title, url, summary, channelName, channelUrl, silent }) {
+  async function historyRecordSummary({ videoId, mode, title, url, summary, description, channelName, channelUrl, silent }) {
     try {
       const db = await openDb();
       const id = `${mode}_${videoId}`;
@@ -1689,6 +1694,8 @@
       const existingTitle = existing?.title && existing.title !== videoId ? existing.title : '';
       const incomingTitle = title && title !== videoId ? title : '';
       const resolvedTitle = cleanTitleText(incomingTitle || existingTitle) || `Untitled video (${videoId})`;
+      const incomingDescription = String(description || '').trim();
+      const savedDescription = incomingDescription || String(existing?.description || '').trim();
 
       const record = {
         id,
@@ -1700,6 +1707,11 @@
         channelUrl: channelUrl || existing?.channelUrl || null,
         thumbnailUrl: thumbUrl(videoId),
         summary,
+        // Additive optional field. Old records simply lack it, so no
+        // IndexedDB version bump or migration is needed; a non-empty value
+        // is only written when one is supplied, which keeps title repairs
+        // and other re-saves from wiping a description already on file.
+        description: savedDescription || null,
         createdAt: existing?.createdAt || Date.now(),
         lastViewedAt: Date.now()
       };
@@ -1718,6 +1730,36 @@
       // drive a notification from in here.
     } catch (e) {
       log(`History: failed to save record: ${e.message}`, 'warn');
+    }
+  }
+
+  // Backfills a description onto an existing record. Used both for the
+  // background save when a summary's prompt race timed out and for the lazy
+  // fetch when someone opens View Description on an older entry.
+  async function historySetDescription(id, description) {
+    const text = String(description || '').trim();
+    if (!text) return false;
+    try {
+      const db = await openDb();
+      const tx = db.transaction(STORE, 'readwrite');
+      const store = tx.objectStore(STORE);
+      const existing = await new Promise((resolve) => {
+        const r = store.get(id);
+        r.onsuccess = () => resolve(r.result || null);
+        r.onerror = () => resolve(null);
+      });
+      if (!existing) return false;
+      existing.description = text;
+      store.put(existing);
+      await new Promise((resolve) => {
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+      log(`History: saved description for ${id} (${text.length} chars)`);
+      return true;
+    } catch (e) {
+      log(`History: failed to save description for ${id}: ${e.message}`, 'warn');
+      return false;
     }
   }
 
@@ -1918,12 +1960,13 @@
         url: e.url,
         mode: codeToModeLabel(e.mode),
         summary: e.summary,
+        description: e.description || null,
         createdAt: new Date(e.createdAt).toISOString(),
         lastViewedAt: e.lastViewedAt ? new Date(e.lastViewedAt).toISOString() : null
       }));
       downloadFile(`vorsum-history-${dateStamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
     } else {
-      const header = ['Title', 'Channel', 'Channel URL', 'Video URL', 'Mode', 'Created', 'Summary'];
+      const header = ['Title', 'Channel', 'Channel URL', 'Video URL', 'Mode', 'Created', 'Summary', 'Description'];
       const rows = entries.map((e) =>
         [
           e.title,
@@ -1932,7 +1975,8 @@
           e.url,
           codeToModeLabel(e.mode),
           new Date(e.createdAt).toISOString(),
-          e.summary
+          e.summary,
+          e.description || ''
         ]
           .map(csvEscape)
           .join(',')
@@ -3499,7 +3543,7 @@
       );
       addModalParagraph(
         body,
-        'Generated summaries are cached locally in your browser\'s IndexedDB (a searchable History log that also holds the title, channel, and timestamp for each one), so re-clicking Summarize on a video you already summarized is instant.'
+        'Generated summaries are cached locally in your browser\'s IndexedDB (a searchable History log that also holds the title, channel, timestamp, and video description for each one), so re-clicking Summarize on a video you already summarized is instant.'
       );
       addModalParagraph(
         body,
@@ -6178,6 +6222,7 @@
 
     let historyEntries = [];
     let selectedHistoryId = null;
+    let historyDetailUid = 0;
     const titleRepairAttempted = new Set();
 
     // Older entries saved before title extraction was fixed may have the raw
@@ -6440,6 +6485,67 @@
       renderRichSummary(summaryEl, entry.summary);
       registerScalableSummaryEl(summaryEl);
 
+      // The description is a second body view in the same slot as the
+      // summary, not an extra block below it. Both are built up front so the
+      // toggle is instant; the description only fetches when it is missing.
+      const detailUid = ++historyDetailUid;
+      const descriptionEl = document.createElement('div');
+      descriptionEl.id = `vorsum-history-description-${detailUid}`;
+      descriptionEl.className = 'vorsum-history-summary vorsum-view-description';
+      descriptionEl.hidden = true;
+      registerScalableSummaryEl(descriptionEl);
+      let descriptionState = 'idle';
+      if (entry.description) {
+        descriptionState = 'ready';
+        renderVideoDescription(descriptionEl, entry.description);
+      }
+
+      function showDescriptionStatus(message) {
+        descriptionEl.replaceChildren();
+        const status = document.createElement('div');
+        status.className = 'vorsum-empty-state vorsum-empty';
+        status.textContent = message;
+        descriptionEl.appendChild(status);
+      }
+
+      async function ensureDescription() {
+        if (descriptionState !== 'idle') return;
+        descriptionState = 'loading';
+        showDescriptionStatus('Loading description… (up to 15s)');
+        const desc = await fetchVideoDescription(entry.videoId);
+        if (desc) {
+          entry.description = desc;
+          descriptionState = 'ready';
+          renderVideoDescription(descriptionEl, desc);
+          await historySetDescription(entry.id, desc);
+        } else {
+          // Leave it retryable: a transient player-response failure should
+          // not permanently pin the entry to "no description".
+          descriptionState = 'idle';
+          renderVideoDescription(descriptionEl, '');
+        }
+      }
+
+      const descriptionBtn = document.createElement('button');
+      descriptionBtn.type = 'button';
+      descriptionBtn.className = 'vorsum-history-title';
+      descriptionBtn.textContent = 'View Description';
+      descriptionBtn.title = 'Show the video description';
+      descriptionBtn.setAttribute('aria-label', 'Show the video description');
+      descriptionBtn.setAttribute('aria-controls', descriptionEl.id);
+      descriptionBtn.setAttribute('aria-expanded', 'false');
+      descriptionBtn.style.cssText = 'background:transparent;border:0;padding:0;cursor:pointer;font:inherit;text-decoration:none';
+      descriptionBtn.addEventListener('click', () => {
+        const showDescription = descriptionEl.hidden;
+        descriptionEl.hidden = !showDescription;
+        summaryEl.hidden = showDescription;
+        descriptionBtn.textContent = showDescription ? 'View Summary' : 'View Description';
+        descriptionBtn.title = showDescription ? 'Show the saved summary' : 'Show the video description';
+        descriptionBtn.setAttribute('aria-label', showDescription ? 'Show the saved summary' : 'Show the video description');
+        descriptionBtn.setAttribute('aria-expanded', String(showDescription));
+        if (showDescription) ensureDescription();
+      });
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'vorsum-history-title vorsum-danger-btn';
@@ -6509,6 +6615,8 @@
         'font-size:calc(var(--vorsum-ui-font, 12px) * 0.9)';
       actionsRow.appendChild(openLink);
       actionsRow.appendChild(makeDot());
+      actionsRow.appendChild(descriptionBtn);
+      actionsRow.appendChild(makeDot());
       actionsRow.appendChild(transcriptBtn);
       actionsRow.appendChild(makeDot());
       actionsRow.appendChild(thumbBtn);
@@ -6520,6 +6628,7 @@
       historyDetail.appendChild(bannerWrap);
       historyDetail.appendChild(actionsRow);
       historyDetail.appendChild(summaryEl);
+      historyDetail.appendChild(descriptionEl);
       registerThemedSubtree(historyDetail);
     }
 
@@ -8628,19 +8737,22 @@
       'display:inline-flex',
       'align-items:center',
       'justify-content:center',
-      'width:36px',
       'min-width:36px',
       'height:36px',
-      'padding:0',
+      'padding:0 9px',
       'box-sizing:border-box',
       'margin-right:8px',
       'font-size:14px !important',
       'font-weight:normal',
       'border-width:1px',
       'border-style:solid',
-      'border-radius:50%',
+      'border-radius:18px',
       'cursor:pointer',
-      'flex-shrink:0'
+      'flex-shrink:0',
+      'white-space:nowrap',
+      'overflow:hidden',
+      'text-overflow:ellipsis',
+      'max-width:320px'
     ].join(';');
 
     btn.addEventListener('click', (e) => {
@@ -8766,6 +8878,40 @@
     overlay.style.setProperty('top', `${top}px`, 'important');
   }
 
+  // Appends one URL as a themed, safe anchor, keeping trailing punctuation
+  // outside the link. Shared by summaries and the raw description view.
+  function appendAutoLink(parent, rawUrl) {
+    let url = String(rawUrl || '');
+    let trailing = '';
+    while (/[.,;:!?]$/.test(url)) {
+      trailing = url.slice(-1) + trailing;
+      url = url.slice(0, -1);
+    }
+    if (/\)$/.test(url) && !url.includes('(')) {
+      trailing = ')' + trailing;
+      url = url.slice(0, -1);
+    }
+    if (/\]$/.test(url) && !url.includes('[')) {
+      trailing = ']' + trailing;
+      url = url.slice(0, -1);
+    }
+    const href = safeHttpUrl(url);
+    if (!href) {
+      parent.appendChild(document.createTextNode(rawUrl));
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.className = 'vorsum-history-title';
+    link.textContent = url;
+    link.style.cssText = 'text-decoration:underline';
+    registerThemedEl(link);
+    parent.appendChild(link);
+    if (trailing) parent.appendChild(document.createTextNode(trailing));
+  }
+
   // Lightweight inline formatting for summaries: **bold** and *italic*.
   // Built from text nodes (no innerHTML), so Trusted Types is respected and
   // the stored summary is never modified. Unmatched or whitespace-padded
@@ -8782,35 +8928,7 @@
       const inner = match[1] ?? match[2] ?? match[3] ?? '';
       if (match.index > last) parent.appendChild(document.createTextNode(source.slice(last, match.index)));
       if (isUrl) {
-        let url = match[4];
-        let trailing = '';
-        while (/[.,;:!?]$/.test(url)) {
-          trailing = url.slice(-1) + trailing;
-          url = url.slice(0, -1);
-        }
-        if (/\)$/.test(url) && !url.includes('(')) {
-          trailing = ')' + trailing;
-          url = url.slice(0, -1);
-        }
-        if (/\]$/.test(url) && !url.includes('[')) {
-          trailing = ']' + trailing;
-          url = url.slice(0, -1);
-        }
-        const href = safeHttpUrl(url);
-        if (href) {
-          const link = document.createElement('a');
-          link.href = href;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-          link.className = 'vorsum-history-title';
-          link.textContent = url;
-          link.style.cssText = 'text-decoration:underline';
-          registerThemedEl(link);
-          parent.appendChild(link);
-          if (trailing) parent.appendChild(document.createTextNode(trailing));
-        } else {
-          parent.appendChild(document.createTextNode(full));
-        }
+        appendAutoLink(parent, match[4]);
       } else if (!isCode && (!inner.trim() || /^\s|\s$/.test(inner))) {
         parent.appendChild(document.createTextNode(full));
       } else if (isCode) {
@@ -8852,12 +8970,37 @@
     const source = String(text || '').replace(/\r\n?/g, '\n');
     if (!source) return;
     const lines = source.split('\n');
+    // Models occasionally bullet the opening takeaway even though the prompt
+    // asks for it as a plain lead line. When the first non-empty line is an
+    // unordered bullet that reads like a takeaway and at least two more
+    // bullets follow, render it as a lead paragraph. Ordered lists are left
+    // alone because dropping item 1 would break the numbering.
+    let leadIndex = -1;
+    let leadText = '';
+    for (let i = 0; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      const firstBullet = lines[i].match(/^\s*[-*•]\s+(.*)$/);
+      if (!firstBullet) break;
+      const candidate = firstBullet[1].trim();
+      const words = candidate.split(/\s+/).filter(Boolean).length;
+      const followingBullets = lines.slice(i + 1).filter((l) => /^\s*[-*•]\s+\S/.test(l)).length;
+      if (words >= 8 && /[.!?]$/.test(candidate) && followingBullets >= 2) {
+        leadIndex = i;
+        leadText = candidate;
+      }
+      break;
+    }
     let list = null;
     let listTag = null;
     let orderedIndex = 1;
     let wroteLine = false;
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      if (i === leadIndex) {
+        appendInlineFormatting(container, leadText);
+        wroteLine = true;
+        continue;
+      }
       const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
       const numbered = line.match(/^\s*(\d{1,3})[.)]\s+(.*)$/);
       if (bullet || numbered) {
@@ -8925,6 +9068,36 @@
       }
     }
     if (!wroteLine) container.textContent = source;
+  }
+
+  // Description text is author-written, so it is shown as-is: line breaks
+  // preserved and no Markdown or bullet interpretation, with bare URLs made
+  // clickable. Line breaks are real <br> elements rather than a CSS
+  // white-space dependency, so they survive any inherited or overriding
+  // white-space rule.
+  function renderVideoDescription(container, text) {
+    container.replaceChildren();
+    const source = String(text || '').replace(/\r\n?/g, '\n').trim();
+    if (!source) {
+      const empty = document.createElement('div');
+      empty.className = 'vorsum-empty-state vorsum-empty';
+      empty.textContent = 'No description available for this video.';
+      container.appendChild(empty);
+      return;
+    }
+    const pattern = /https?:\/\/[^\s<>"'`]+/g;
+    source.split('\n').forEach((line, index) => {
+      if (index) container.appendChild(document.createElement('br'));
+      pattern.lastIndex = 0;
+      let last = 0;
+      let match;
+      while ((match = pattern.exec(line))) {
+        if (match.index > last) container.appendChild(document.createTextNode(line.slice(last, match.index)));
+        appendAutoLink(container, match[0]);
+        last = match.index + match[0].length;
+      }
+      if (last < line.length) container.appendChild(document.createTextNode(line.slice(last)));
+    });
   }
 
   function toggleSummaryOverlay(btn, text) {
@@ -9001,21 +9174,29 @@
     // "Hide summary" is the open state: keep the plain glyph and signal it
     // with bold weight instead of appending " - Hide summary".
     const isOpen = label === 'Hide summary';
-    if (btn.classList.contains('vorsum-watch-btn')) {
-      // The watch-page button is a 36px circle. Keep a single glyph and put
-      // the full status in the tooltip/aria-label so long states cannot
-      // stretch it into a pill. Transcript feedback uses a spinner/check/!
-      // so the circle visibly responds to the click.
+    if (btn.classList.contains('vorsum-watch-btn') && isTranscriptBtn) {
+      // The watch-page transcript button stays a compact circle: a spinner,
+      // check, or ! is enough feedback, and the full status stays in the
+      // tooltip/aria-label.
       let glyph = idleGlyph;
-      if (isTranscriptBtn) {
-        if (disabled) glyph = '…';
-        else if (label === 'Downloaded ✓') glyph = '✓';
-        else if (/error/i.test(label)) glyph = '!';
-      }
+      if (disabled) glyph = '…';
+      else if (label === 'Downloaded ✓') glyph = '✓';
+      else if (/error/i.test(label)) glyph = '!';
       btn.textContent = glyph;
-      if (!isIdle) btn.title = label;
+      btn.title = isIdle ? 'Download transcript' : label;
     } else {
+      // The watch-page summarize button expands from its 36px circle into a
+      // pill while busy, so "Fetching transcript…" and "Summarizing…" are
+      // visible without hovering. It shrinks back on idle or when a summary
+      // opens.
       btn.textContent = isIdle || isOpen ? idleGlyph : `${idleGlyph} - ${label}`;
+      if (btn.classList.contains('vorsum-watch-btn')) {
+        if (isIdle && btn.dataset.vorsumVideoId) {
+          refreshButtonCachedVisual(btn, btn.dataset.vorsumVideoId);
+        } else {
+          btn.title = isIdle ? '' : label;
+        }
+      }
     }
     btn.style.fontWeight = isOpen ? 'bold' : 'normal';
     btn.setAttribute('aria-label', label);
@@ -9348,8 +9529,8 @@
           }
           log('Caption mode: transcript unusable and URL fall-back is off', 'warn');
           const friendly = "This looks like it may be a music or art video - the captions aren't usable for a summary.";
-          toggleSummaryOverlay(btn, friendly);
           setButtonState(btn, 'Hide summary', false);
+          toggleSummaryOverlay(btn, friendly);
           return;
         }
 
@@ -9373,15 +9554,25 @@
         // normal thing to do.
         const btnOnScreen = btn.isConnected && document.visibilityState === 'visible' && isElementInViewport(btn);
         if (btnOnScreen) {
-          toggleSummaryOverlay(btn, text);
           setButtonState(btn, 'Hide summary', false);
+          toggleSummaryOverlay(btn, text);
         } else {
           setButtonState(btn, 'Summarize', false);
           notifyNewHistoryEntry(false, { videoId, mode });
           log('Summary ready but the button is off-screen - notifying instead of auto-showing', 'info');
         }
 
-        historyRecordSummary({ videoId, mode, title: cardTitle, url: watchUrl, channelName: channelInfo.name, channelUrl: channelInfo.url, summary: text });
+        historyRecordSummary({ videoId, mode, title: cardTitle, url: watchUrl, channelName: channelInfo.name, channelUrl: channelInfo.url, summary: text, description: videoDescription });
+        // The prompt uses a 2.5s race so a slow description never delays the
+        // summary. When that race lost, keep the fetch going and persist the
+        // description once it lands, so View Description works later.
+        if (!videoDescription) {
+          fetchVideoDescription(videoId)
+            .then((desc) => {
+              if (desc) historySetDescription(savedSummaryId(videoId, mode), desc);
+            })
+            .catch(() => {});
+        }
             } finally {
               finish();
             }

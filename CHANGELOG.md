@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-02
+<!-- highlight -->
+### Added
+- Added a View Description toggle in History that swaps the summary for the saved video description; descriptions are now saved with each entry and included in exports.
+### Changed
+- Bullet summaries now render the opening takeaway as a plain lead sentence instead of a bullet, and the prompt asks for it that way.
+### Fixed
+- Video descriptions now keep their original line breaks when viewed in History.
+- The watch-page Σ button now shows "Fetching transcript…" and "Summarizing…" as an expanding pill instead of only in the hover tooltip.
+
 ## [1.2.0] - 2026-11-29
 <!-- highlight -->
 ### Added
@@ -116,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Switched @updateURL/@downloadURL (and the README install link) to the GitHub raw URL; the in-panel update banner now opens the raw install URL.
 - Added a release note clarifying that the version lives only in the @version line.
 
-[Unreleased]: https://github.com/PipettingBeaver/Vorsum/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/PipettingBeaver/Vorsum/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/PipettingBeaver/Vorsum/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.7...v1.2.0
 [1.1.7]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.6...v1.1.7
 [1.1.6]: https://github.com/PipettingBeaver/Vorsum/compare/v1.1.5...v1.1.6
